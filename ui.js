@@ -107,9 +107,9 @@ function onboarding(){
        return opt('set:goal',k,GOALS[k][0],sub,d.goal===k,rec?' <em class="tag">Your scan</em>':'',blocked);}).join('')}`,
    ()=>`<h1>About you</h1><p class="muted">${d.scan?'Filled in from your scan. Check they are right.':'Used to work out your calories and starting volume.'}</p>
      <div class="chips">${chip('set:sex','male','Male',d.sex==='male')}${chip('set:sex','female','Female',d.sex==='female')}</div>
-     <div class="row"><label class="f" for="f-age">Age<input id="f-age" data-f="age" inputmode="numeric" type="number" min="13" max="90" value="${esc(d.age)}"></label>
-     <label class="f" for="f-height">Height (cm)<input id="f-height" data-f="height" inputmode="numeric" type="number" min="120" max="230" value="${esc(d.height)}"></label>
-     <label class="f" for="f-weight">Weight (kg)<input id="f-weight" data-f="weight" inputmode="decimal" type="number" min="35" max="250" step="0.1" value="${esc(d.weight)}"></label></div>`,
+     <div class="row"><label class="f" for="f-age">Age<input id="f-age" data-f="age" inputmode="numeric" type="text" autocomplete="off" min="13" max="90" value="${esc(d.age)}"></label>
+     <label class="f" for="f-height">Height (cm)<input id="f-height" data-f="height" inputmode="numeric" type="text" autocomplete="off" min="120" max="230" value="${esc(d.height)}"></label>
+     <label class="f" for="f-weight">Weight (kg)<input id="f-weight" data-f="weight" inputmode="decimal" type="text" autocomplete="off" min="35" max="250" step="0.1" value="${esc(d.weight)}"></label></div>`,
    ()=>`<h1>How experienced are you?</h1>${opt('set:level','new','New to training','Under 6 months, or coming back after a long break',d.level==='new')}${opt('set:level','some','Some experience','Training regularly for 6 months to 2 years',d.level==='some')}${opt('set:level','exp','Experienced','Over 2 years of consistent training',d.level==='exp')}`,
    ()=>{const pr=d.program&&PROGRAMS[d.program];return `<h1>Your week</h1><p><b>How do you like to train?</b></p><p class="small muted">Built for you from your scan</p>
      ${Object.keys(STYLES).map(k=>opt('style',k,STYLES[k][0],STYLES[k][1],!d.program&&d.style===k,k==='hiit'?' <em class="tag">Graft style</em>':'')).join('')}
@@ -291,19 +291,22 @@ const DEMO_SCANS=()=>{const d2=new Date();d2.setDate(d2.getDate()-10);const d1=n
 const SEG_GROUPS=[['seg','Segmental lean, % column'],['segKg','Segmental lean, kg'],['segFat','Segmental fat, % column'],['segFatKg','Segmental fat, kg']];
 function scanSheet(){
   const f=S.scanDraft||{},st=ui.sheet,val=k=>{const [g,s]=k.split('.');const v=s?(f[g]||{})[s]:f[g];return v==null?'':esc(v);};
-  const inp=(k,l,u,mode)=>`<label class="f" for="sf-${k.replace('.','-')}">${l}${u?` <span class="muted">${u}</span>`:''}<input id="sf-${k.replace('.','-')}" data-sf="${k}" type="${mode==='date'?'date':'number'}" ${mode==='date'?'':'inputmode="decimal" step="any"'} value="${val(k)}"></label>`;
+  const inp=(k,l,u,mode)=>`<label class="f" for="sf-${k.replace('.','-')}">${l}${u?` <span class="muted">${u}</span>`:''}<input id="sf-${k.replace('.','-')}"${fc(k)} data-sf="${k}" type="${mode==='date'?'date':'text'}" ${mode==='date'?'':'inputmode="decimal" autocomplete="off"'} value="${val(k)}"></label>`;
   const core=['weight','smm','bfm','pbf'],more=SCAN_FIELDS.filter(x=>!core.includes(x.k));
-  const read=aiReady&&aiImages;
+  const viaClaude=aiReady&&aiImages,filled=st.filled||[],fc=k=>filled.includes(k.split('.')[0])?' class="filled"':'';
   return `<div role="dialog" aria-modal="true" aria-label="Add an InBody scan"><div class="row between nowrap"><h2 class="grow">Add an InBody scan</h2><button class="link" data-a="closeSheet">Close</button></div>
-   ${read?`<div class="card glow"><b>${ico('spark')} Read it for me</b><p class="small muted">Take a clear photo of the printed sheet, or choose the PDF or image you were sent. Claude reads the numbers, then you check them below. Only the numbers you confirm are kept.</p>
-     <label class="btn wide" for="scanFile">Choose photo or PDF</label><input id="scanFile" type="file" accept="image/*,application/pdf" class="vh">
-     ${st.reading?`<p class="small"><span class="spin"></span> ${esc(st.reading)}</p>`:''}${st.readErr?`<p class="small warnTxt">${esc(st.readErr)}</p>`:''}${st.readOK?`<p class="small goodTxt">${esc(st.readOK)}</p>`:''}</div>`
-   :`<p class="small muted">Copy the numbers from your InBody sheet. The four in the first group are enough to build your plan. The rest make it sharper. It takes about two minutes.</p>`}
+   <div class="card glow"><b>${ico('spark')} Read it from a photo</b>
+     <p class="small muted">${viaClaude?'Claude reads the numbers from a photo or PDF of your sheet.':'Your phone reads the numbers itself. The photo never leaves your phone. The first time, it downloads the reader (about 7 MB).'} Then check every number below before you save.</p>
+     <div class="row nowrap"><label class="btn grow" for="scanCam">Take a photo</label><label class="btn quiet grow" for="scanFile">Photo or PDF</label></div>
+     <input id="scanCam" type="file" accept="image/*" capture="environment" class="vh"><input id="scanFile" type="file" accept="image/*,application/pdf" class="vh">
+     <p class="small muted">Best: the PDF your gym sent. For a photo, lay the sheet flat in good light, fill the screen with it and keep it straight.</p>
+     ${st.reading?`<p class="small"><span class="spin"></span> <span id="readProg">${esc(st.reading)}</span></p>`:''}${st.readErr?`<p class="small warnTxt">${esc(st.readErr)}</p>`:''}${st.readOK?`<p class="small goodTxt">${esc(st.readOK)}</p>`:''}</div>
+   <p class="small muted">${viaClaude?'Or type':'Or type'} the numbers from your sheet. The first four are enough to build your plan. The rest make it sharper.</p>
    <div class="grid2">${inp('date','Scan date','', 'date')}${inp('weight','Weight','kg')}${inp('smm','Skeletal muscle mass','kg')}${inp('pbf','Percent body fat','%')}${inp('bfm','Body fat mass','kg')}${inp('vfl','Visceral fat level','')}</div>
    <div class="chips">${chip('sfSex','male','Male',(f.sex||S.draft.sex||(S.profile&&S.profile.sex))==='male')}${chip('sfSex','female','Female',(f.sex||S.draft.sex||(S.profile&&S.profile.sex))==='female')}</div>
    <div class="grid2">${inp('age','Age','')}${inp('height','Height','cm')}</div>
-   <details ${st.openMore?'open':''}><summary>More from the sheet</summary><div class="grid2">${more.filter(x=>x.k!=='vfl').map(x=>inp(x.k,x.l,x.u)).join('')}</div></details>
-   <details ${st.openMore?'open':''}><summary>Segmental analysis</summary><p class="small muted">On the sheet, the column labelled Left is your left side.</p>
+   <details data-more="1" ${st.open1?'open':''}><summary>More from the sheet</summary><div class="grid2">${more.filter(x=>x.k!=='vfl').map(x=>inp(x.k,x.l,x.u)).join('')}</div></details>
+   <details data-more="2" ${st.open2?'open':''}><summary>Segmental analysis</summary><p class="small muted">On the sheet, the column labelled Left is your left side.</p>
     ${SEG_GROUPS.map(([g,l])=>`<p class="small"><b>${l}</b></p><div class="grid5">${SEGS.map(([k,n])=>inp(g+'.'+k,n.replace('Left','L').replace('Right','R'),'')).join('')}</div>`).join('')}</details>
    ${st.errors&&st.errors.length?`<div class="find flag"><i>!</i><ul class="plain small">${st.errors.map(e=>'<li>'+esc(e)+'</li>').join('')}</ul></div>`:''}
    ${st.warnings&&st.warnings.length?`<div class="find warn"><i>!</i><ul class="plain small">${st.warnings.map(e=>'<li>'+esc(e)+'</li>').join('')}</ul></div>`:''}
@@ -315,7 +318,7 @@ function openScanSheet(target){S.scanDraft=S.scanDraft||{date:today()};ui.sheet=
 async function shrinkToBlob(file){return new Promise((res,rej)=>{const img=new Image(),u=URL.createObjectURL(file);img.onload=()=>{const k=Math.min(1,2000/Math.max(img.width,img.height)),c=document.createElement('canvas');c.width=Math.round(img.width*k);c.height=Math.round(img.height*k);const g=c.getContext('2d');g.fillStyle='#fff';g.fillRect(0,0,c.width,c.height);g.drawImage(img,0,0,c.width,c.height);URL.revokeObjectURL(u);c.toBlob(b=>b?res(b):rej(new Error('blob')),'image/jpeg',.9);};img.onerror=()=>{URL.revokeObjectURL(u);rej(new Error('img'));};img.src=u;});}
 function loadScript(src){return new Promise((res,rej)=>{const s=document.createElement('script');s.src=src;s.onload=res;s.onerror=()=>rej(new Error('script'));document.head.appendChild(s);});}
 async function pdfToBlob(file){
-  if(!window.pdfjsLib){await loadScript('https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js');await loadScript('https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js');}
+  await loadPdfJs();
   const doc=await pdfjsLib.getDocument({data:new Uint8Array(await file.arrayBuffer()),isEvalSupported:false}).promise,page=await doc.getPage(1),vp=page.getViewport({scale:2.2});
   const c=document.createElement('canvas');c.width=vp.width;c.height=vp.height;const g=c.getContext('2d');g.fillStyle='#fff';g.fillRect(0,0,c.width,c.height);
   await page.render({canvasContext:g,viewport:vp}).promise;return new Promise((res,rej)=>c.toBlob(b=>b?res(b):rej(new Error('blob')),'image/jpeg',.9));
@@ -324,20 +327,53 @@ const READ_PROMPT=`You are reading the result sheet of an InBody body compositio
 {"date":"YYYY-MM-DD","sex":"male"|"female"|null,"age":n,"height":cm,"weight":kg,"tbw":litres,"protein":kg,"minerals":kg,"bfm":kg,"smm":kg,"ffm":kg,"bmi":n,"pbf":percent,"whr":n,"vfl":n,"bmr":kcal,"score":n,"targetWeight":kg,"fatControl":kg,"muscleControl":kg,
 "seg":{"la":n,"ra":n,"tr":n,"ll":n,"rl":n},"segKg":{"la":n,"ra":n,"tr":n,"ll":n,"rl":n},"segFat":{"la":n,"ra":n,"tr":n,"ll":n,"rl":n},"segFatKg":{"la":n,"ra":n,"tr":n,"ll":n,"rl":n}}
 Rules: use today's measurement, never the history chart. Dates printed as DD.MM.YYYY are day first. bfm is Body Fat Mass, smm is Skeletal Muscle Mass (SMM), ffm is Fat Free Mass, pbf is Percent Body Fat (PBF), vfl is Visceral Fat Level, bmr is Basal Metabolic Rate. seg holds the percentage figures in Segmental Lean Analysis and segKg the kg figures; segFat and segFatKg the same for Segmental Fat Analysis. la/ra = left/right arm, tr = trunk, ll/rl = left/right leg. The column labelled Left is the left side. Fat and muscle control are positive when the sheet says to gain (+) and negative when it says to lose (-). Read numbers exactly as printed; a comma is a decimal point.`;
+const isPDF=file=>/pdf$/i.test(file.type)||/\.pdf$/i.test(file.name);
 async function readScanFile(file){
-  const st=ui.sheet;st.reading='Preparing the image…';st.readErr='';st.readOK='';renderSheet();
-  try{
-    const blob=/pdf$/i.test(file.type)||/\.pdf$/i.test(file.name)?await pdfToBlob(file):await shrinkToBlob(file);
-    st.reading='Reading your scan. This takes 10 to 30 seconds…';renderSheet();
-    const r=await sample.json(READ_PROMPT,{images:[blob],modelTier:'default'});
-    if(!r||typeof r!=='object')throw new Error('empty');
-    const f=S.scanDraft=S.scanDraft||{};
-    ['date','sex','age','height'].concat(SCAN_FIELDS.map(x=>x.k)).forEach(k=>{if(r[k]!=null&&r[k]!=='')f[k]=r[k];});
-    SEG_GROUPS.forEach(([g])=>{if(r[g]&&typeof r[g]==='object'){f[g]=f[g]||{};SEGS.forEach(([k])=>{if(r[g][k]!=null)f[g][k]=r[g][k];});}});
-    st.reading='';st.openMore=true;st.readOK='Done. Check every number against your sheet before you save.';save();
-  }catch(e){st.reading='';st.readErr=e&&e.code==='not_granted'?'Reading needs permission to ask Claude. Type the numbers in below instead.':e&&e.code==='rate_limited'?'Too many requests right now. Wait a minute, or type the numbers in below.':'That file could not be read. Try a sharper, straight-on photo in good light, or type the numbers in below.';}
+  const st=ui.sheet;if(!st||st.kind!=='scan')return;st.reading='Preparing the file…';st.readErr='';st.readOK='';st.filled=[];renderSheet();
+  let r=null,how=isPDF(file)?'PDF':'photo';
+  if(aiReady&&aiImages){
+    try{const blob=isPDF(file)?await pdfToBlob(file):await shrinkToBlob(file);
+      setReading('Claude is reading your scan. This takes 10 to 30 seconds…');
+      r=await sample.json(READ_PROMPT,{images:[blob],modelTier:'default'});if(!r||typeof r!=='object')r=null;}
+    catch(e){r=null;}}
+  if(!r){try{r=await readOnPhone(file);}catch(e){r=null;}}
+  if(ui.sheet!==st)return;
+  st.reading='';
+  const got=r?fillScanDraft(r):[];
+  if(!got.length)st.readErr=`No numbers could be read from that ${how}. Try a sharper, straight-on photo in good light, or type the numbers in below.`;
+  else{const miss=[['weight','weight'],['smm','skeletal muscle mass'],['pbf','body fat']].filter(([k])=>!(got.includes(k)||(k==='pbf'&&got.includes('bfm')))).map(x=>x[1]);
+    st.filled=got;st.open1=st.open2=true;
+    st.readOK=`Read ${got.length} numbers from your ${how}. They are outlined in blue: check each one against your sheet before you save.`+(miss.length?` Could not read your ${miss.join(' or ')}, so type ${miss.length>1?'them':'it'} in.`:'');save();}
   renderSheet();
 }
+function setReading(t){const st=ui.sheet;if(!st)return;st.reading=t;const el=$('readProg');if(el)el.textContent=t;else renderSheet();}
+function fillScanDraft(r){const f=S.scanDraft=S.scanDraft||{},got=[];
+  ['date','sex','age','height'].concat(SCAN_FIELDS.map(x=>x.k)).forEach(k=>{const v=r[k];if(v==null||v==='')return;if(k==='date'&&!/^\d{4}-\d\d-\d\d$/.test(v))return;if(k==='sex'&&v!=='male'&&v!=='female')return;f[k]=k==='date'||k==='sex'?v:String(v).replace(',','.');got.push(k);});
+  SEG_GROUPS.forEach(([g])=>{if(r[g]&&typeof r[g]==='object'){f[g]=f[g]||{};let any=false;SEGS.forEach(([k])=>{if(r[g][k]!=null){f[g][k]=String(r[g][k]).replace(',','.');any=true;}});if(any)got.push(g);}});
+  return got;}
+// ---- On the phone: the text inside a PDF, or text recognition (Tesseract, open source) on a photo ----
+const OCR='https://cdn.jsdelivr.net/npm/';let ocrW=null;
+async function ocrWorker(){if(ocrW)return ocrW;
+  if(!window.Tesseract)await loadScript(OCR+'tesseract.js@5.1.1/dist/tesseract.min.js');
+  ocrW=await Tesseract.createWorker('eng',1,{workerPath:OCR+'tesseract.js@5.1.1/dist/worker.min.js',corePath:OCR+'tesseract.js-core@5.1.1',langPath:OCR+'@tesseract.js-data/eng@1.0.0/4.0.0_best_int',
+    logger:m=>{if(m.status==='recognizing text')setReading(`Reading the numbers… ${Math.round((m.progress||0)*100)}%`);else if(/load|initial/i.test(m.status||''))setReading('Getting the reader ready. The first time takes a little longer…');}});
+  return ocrW;}
+function toCanvas(src,w,h){const k=2600/Math.max(w,h),c=document.createElement('canvas');c.width=Math.round(w*k);c.height=Math.round(h*k);
+  const g=c.getContext('2d');g.fillStyle='#fff';g.fillRect(0,0,c.width,c.height);g.imageSmoothingQuality='high';g.drawImage(src,0,0,c.width,c.height);
+  const d=g.getImageData(0,0,c.width,c.height),px=d.data;for(let i=0;i<px.length;i+=4){const y=.299*px[i]+.587*px[i+1]+.114*px[i+2];px[i]=px[i+1]=px[i+2]=y;}g.putImageData(d,0,0);return c;}
+function imageCanvas(file){return new Promise((res,rej)=>{const img=new Image(),u=URL.createObjectURL(file);img.onload=()=>{const c=toCanvas(img,img.naturalWidth,img.naturalHeight);URL.revokeObjectURL(u);res(c);};img.onerror=()=>{URL.revokeObjectURL(u);rej(new Error('img'));};img.src=u;});}
+async function loadPdfJs(){if(!window.pdfjsLib){await loadScript('https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js');await loadScript('https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js');}}
+async function pdfPage(file){await loadPdfJs();const doc=await pdfjsLib.getDocument({data:new Uint8Array(await file.arrayBuffer()),isEvalSupported:false}).promise;return doc.getPage(1);}
+async function pdfLines(page){const tc=await page.getTextContent(),it=tc.items.filter(i=>i.str&&i.str.trim()).map(i=>({s:i.str.trim(),x:i.transform[4],y:i.transform[5],h:Math.abs(i.transform[3])||8})).sort((a,b)=>b.y-a.y||a.x-b.x),rows=[];
+  it.forEach(i=>{const r=rows.find(r=>Math.abs(r.y-i.y)<=Math.max(2,i.h*.45));r?r.a.push(i):rows.push({y:i.y,a:[i]});});
+  return rows.sort((a,b)=>b.y-a.y).map(r=>r.a.sort((p,q)=>p.x-q.x).map(i=>i.s).join(' ')).join('\n');}
+async function readOnPhone(file){
+  if(isPDF(file)){setReading('Opening the PDF…');const page=await pdfPage(file),text=await pdfLines(page),r=parseInBodyText(text);
+    if(Object.keys(r).length>=4)return r;
+    setReading('This PDF is a picture, so the phone is reading it…');const vp=page.getViewport({scale:2.2}),c=document.createElement('canvas');c.width=vp.width;c.height=vp.height;const g=c.getContext('2d');g.fillStyle='#fff';g.fillRect(0,0,c.width,c.height);
+    await page.render({canvasContext:g,viewport:vp}).promise;const w=await ocrWorker();return parseInBodyText((await w.recognize(toCanvas(c,c.width,c.height))).data.text);}
+  setReading('Preparing the photo…');const c=await imageCanvas(file),w=await ocrWorker();setReading('Reading the numbers…');
+  return parseInBodyText((await w.recognize(c)).data.text);}
 function applyNewScan(sc){
   const before={t:T(),hiit:S.plan.days.filter(d=>d.kind==='hiit').length,goal:resolve(P()).goal,focus:resolve(P()).focus},prev=lastScan();
   S.scans=S.scans.filter(s=>!s.demo);
@@ -348,6 +384,7 @@ function applyNewScan(sc){
   if(sc.sex)S.profile.sex=sc.sex;if(sc.height)S.profile.height=sc.height;if(sc.age)S.profile.age=sc.age;
   S.plan=buildPlan(P());S.next%=S.plan.days.length;
   const after={t:T(),hiit:S.plan.days.filter(d=>d.kind==='hiit').length,goal:resolve(P()).goal,focus:resolve(P()).focus};
+  if(lastScan()!==sc){ui.sheet=null;toast(`Scan from ${nice(sc.date)} added to your history. Your plan still follows your newest scan.`);return;}
   ui.sheet={kind:'update',before,after,cmp,a:analyseScan(sc,S.profile),date:sc.date};
 }
 function updateSheet(){const st=ui.sheet,b=st.before,a=st.after,an=st.a,ch=(l,x,y,u)=>`<div class="row between line"><span>${l}</span><b>${x===y?esc(y)+(u||''):`<s class="muted">${esc(x)}${u||''}</s> → ${esc(y)}${u||''}`}</b></div>`;
@@ -373,7 +410,7 @@ function foodView(){
     <p class="small muted">${ing(m[1].i)}</p><p class="small">${m[1].m.k} kcal · P ${m[1].m.p} g · C ${m[1].m.c} g · F ${m[1].m.f} g</p></div>`).join('')}</div>
   <div class="card"><h3>Ate something else today?</h3>
    ${f.extra.map((x,i)=>`<div class="row between line"><span class="grow">${esc(x.n)}</span><span class="small muted">${x.k} kcal · ${x.p} g</span><button class="link small" data-a="delExtra" data-v="${i}">Remove</button></div>`).join('')}
-   <div class="row"><label class="f" for="x-name" style="flex:2">What<input id="x-name" maxlength="40" placeholder="Boerewors roll"></label><label class="f" for="x-kcal">kcal<input id="x-kcal" type="number" inputmode="numeric" min="0"></label><label class="f" for="x-pro">Protein g<input id="x-pro" type="number" inputmode="numeric" min="0"></label></div>
+   <div class="row"><label class="f" for="x-name" style="flex:2">What<input id="x-name" maxlength="40" placeholder="Boerewors roll"></label><label class="f" for="x-kcal">kcal<input id="x-kcal" type="text" autocomplete="off" inputmode="numeric" min="0"></label><label class="f" for="x-pro">Protein g<input id="x-pro" type="text" autocomplete="off" inputmode="numeric" min="0"></label></div>
    <button class="btn quiet" data-a="addExtra">Add to today</button></div>
   <div class="card"><h3>Tips for your goal</h3><ul class="plain">${TIPS[t.goal].map(x=>'<li>'+x+'</li>').join('')}</ul></div>`;
 }
@@ -389,7 +426,7 @@ function progressView(){
   <div class="tiles three"><div class="tile"><small>Workouts</small><span class="num">${S.logs.length}</span></div><div class="tile"><small>This week</small><span class="num">${weekCount()}<i>/ ${weekTarget()}</i></span></div><div class="tile"><small>Weight change</small><span class="num">${sgn(diff)}<i>kg</i></span></div></div>
   <div class="card"><h3>Sessions per week</h3><div class="bars">${wks.map(w=>`<div><span>${w.n}</span><i class="${w.n>=weekTarget()?'goal':''}" style="height:${Math.max(4,Math.min(1,w.n/Math.max(weekTarget(),1))*70)}px"></i><small>${w.l}</small></div>`).join('')}</div></div>
   <div class="card"><h3>Body weight</h3>${pts.length>1?lineChart(pts,'Body weight'):'<p class="small muted">Log your weight twice and your trend shows here.</p>'}
-   <div class="row"><label class="f" for="w-kg">Today (kg)<input id="w-kg" type="number" inputmode="decimal" step="0.1" min="35" max="250" placeholder="${cur}"></label><button class="btn" data-a="addWeight" style="align-self:flex-end">Log weight</button></div>
+   <div class="row"><label class="f" for="w-kg">Today (kg)<input id="w-kg" type="text" autocomplete="off" inputmode="decimal" step="0.1" min="35" max="250" placeholder="${cur}"></label><button class="btn" data-a="addWeight" style="align-self:flex-end">Log weight</button></div>
    ${S.weights.slice(-4).reverse().map(x=>`<div class="row between small line"><span>${nice(x.date)}</span><b>${x.kg} kg</b></div>`).join('')}</div>
   <div class="card"><h3>Progress photos</h3><p class="small muted">Photos stay on this device only. Same spot, same light, same time of day works best. Tap two photos to compare.</p>
    <div class="chips">${['Front','Side','Back'].map(x=>chip('photoTag',x,x,ui.photoTag===x)).join('')}</div>
@@ -439,7 +476,7 @@ function session(){
       return `<div class="card ex ${isNext?'glow':''}"><div class="row nowrap">${thumb(it.id,'lg')}<div class="grow"><h3>${esc(x.n)}</h3><span class="tag">${presc(it)}</span> <button class="link small" data-a="demo" data-v="${it.id}">How to do it</button></div></div>
        <p class="small muted">${esc(x.cue)}</p><p class="small"><b>${esc(e.note)}</b></p>
        <div class="setrow head"><span></span><span>${steady?'':x.bw?'+ kg':'kg'}</span><span>${steady?'minutes':x.unit==='s'?'seconds':'reps'}</span><span></span></div>
-       ${e.sets.map((s,si)=>`<div class="setrow${s.done?' done':''}${isNext&&nu.si===si?' now':''}"><span>${b.type==='circuit'?'R':''}${si+1}</span>${steady?'<span></span>':`<input aria-label="${esc(x.n)} set ${si+1} weight in kg" data-s="${i}:${si}:w" type="number" inputmode="decimal" step="0.5" min="0" value="${esc(s.w)}">`}<input aria-label="${esc(x.n)} set ${si+1} ${steady?'minutes':x.unit==='s'?'seconds':'reps'}" data-s="${i}:${si}:r" type="number" inputmode="numeric" min="0" value="${esc(s.r)}" placeholder="${it.lo}${it.hi!==it.lo?'–'+it.hi:''}"><button type="button" class="tick" data-a="tick" data-v="${i}:${si}" aria-pressed="${!!s.done}" aria-label="Mark set ${si+1} done">${ico('check')}</button></div>`).join('')}</div>`;}).join('')}</section>`;}).join('')}
+       ${e.sets.map((s,si)=>`<div class="setrow${s.done?' done':''}${isNext&&nu.si===si?' now':''}"><span>${b.type==='circuit'?'R':''}${si+1}</span>${steady?'<span></span>':`<input aria-label="${esc(x.n)} set ${si+1} weight in kg" data-s="${i}:${si}:w" type="text" autocomplete="off" inputmode="decimal" step="0.5" min="0" value="${esc(s.w)}">`}<input aria-label="${esc(x.n)} set ${si+1} ${steady?'minutes':x.unit==='s'?'seconds':'reps'}" data-s="${i}:${si}:r" type="text" autocomplete="off" inputmode="numeric" min="0" value="${esc(s.r)}" placeholder="${it.lo}${it.hi!==it.lo?'–'+it.hi:''}"><button type="button" class="tick" data-a="tick" data-v="${i}:${si}" aria-pressed="${!!s.done}" aria-label="Mark set ${si+1} done">${ico('check')}</button></div>`).join('')}</div>`;}).join('')}</section>`;}).join('')}
   <button class="btn wide big" data-a="finish" ${done?'':'disabled'}>Finish workout</button>`;
 }
 function startRest(sec,label){restEnd=Date.now()+sec*1000;$('rest').hidden=false;$('restL').textContent=label||'Rest';clearInterval(restTimer);
@@ -599,7 +636,7 @@ const standalone=()=>{try{return matchMedia('(display-mode: standalone)').matche
 const iOS=/iPhone|iPad|iPod/.test(navigator.userAgent)||(navigator.platform==='MacIntel'&&navigator.maxTouchPoints>1);
 function installCard(){if(!TOP||standalone()||S.installNo||S.installDone)return '';
   if(installEvt)return `<section class="card"><h3>Put Graft on your home screen</h3><p class="small muted">It opens like an app, works offline in the gym, and keeps your data safer.</p><div class="row"><button class="btn sm" data-a="install">Install</button><button class="btn ghost sm" data-a="installNo">Not now</button></div></section>`;
-  if(iOS)return `<section class="card"><h3>Put Graft on your home screen</h3><p class="small muted">In Safari, tap the Share button, then <b>Add to Home Screen</b>. It opens like an app and works offline in the gym.</p><button class="btn ghost sm" data-a="installNo">Got it</button></section>`;
+  if(iOS)return `<section class="card"><h3>Put Graft on your home screen</h3><p class="small muted">In Safari, tap the Share button, then <b>Add to Home Screen</b>. It opens like an app and works offline in the gym.</p><p class="small muted">An iPhone keeps the home-screen app's data apart from Safari's. Before you switch, tap <b>Save backup file</b> on the Progress tab here, then open that file in the new app.</p><button class="btn ghost sm" data-a="installNo">Got it</button></section>`;
   return '';}
 function restoreFrom(txt){try{const L=JSON.parse(txt);if(!L||L.v!==2||!L.profile)throw 0;S=Object.assign(fresh(),L);ui.restore=false;save();render();toast('Backup restored.');}catch(e){toast('That is not a Graft backup. Use the whole file or text.');}}
 
@@ -620,7 +657,9 @@ const A={
     const p={goal:d.goal,sex:d.sex,age:+d.age,height:+d.height,weight:+d.weight,level:d.level,days:d.days,mins:d.program?60:d.mins,style:d.style,program:d.program||null,equip:d.equip.slice(),avoid:d.avoid.slice(),diet:d.diet,focus:d.focus,kcalNudge:S.profile?S.profile.kcalNudge||0:0};
     if(!ui.editing&&d.scan){S.scans=[];if(d.demoPrev)S.scans.push(d.demoPrev);S.scans.push(Object.assign({id:d.scan.id||uid()},d.scan));p.kcalNudge=d.demoPrev?compareScans(d.demoPrev,d.scan,resolve(Object.assign({},p,{scan:d.scan})).goal).nudge:0;}
     if(S.profile&&S.weights.length&&p.weight!==curWeight())S.weights.push({date:today(),kg:p.weight});
-    S.profile=p;S.plan=buildPlan(P());S.next=0;S.active=null;ui.editing=false;S.draft.scan=null;S.draft.demoPrev=null;go('today');window.scrollTo(0,0);
+    const added=ui.editing&&d.scan&&!d.scan.demo?Object.assign({id:d.scan.id||uid()},d.scan):null;
+    S.profile=p;S.plan=buildPlan(P());S.next=0;if(!S.active||!ui.editing)S.active=null;ui.editing=false;S.draft.scan=null;S.draft.demoPrev=null;go('today');window.scrollTo(0,0);
+    if(added){applyNewScan(added);renderSheet();}
     try{if(TOP&&navigator.storage&&navigator.storage.persist)navigator.storage.persist().catch(()=>{});}catch(e){}},
   edit(){S.draft=Object.assign(blankDraft(),S.profile,{weight:curWeight(),step:0,scan:null});ui.editing=true;window.scrollTo(0,0);},
   scanStart(_,v){openScanSheet(v);return 'norender';},
@@ -681,10 +720,10 @@ const A={
   swapTo(_,v){const [di,i,id]=v.split(':');const it=S.plan.days[di].items[i];Object.assign(it,{id},prescribeFor(it,EXM[id],P()));delete it.swappedFrom;ui.swap=null;},
   foodDay(_,v){ui.foodDay=+v;},
   ate(_,v){const f=S.food[today()]||(S.food[today()]={ticks:{},extra:[]});f.ticks[v]=!f.ticks[v];},
-  addExtra(){const n=$('x-name').value.trim(),k=+$('x-kcal').value,p=+$('x-pro').value||0;if(!n||!(k>0)){$(!n?'x-name':'x-kcal').focus();return 'norender';}
+  addExtra(){const n=$('x-name').value.trim(),k=num($('x-kcal').value)||0,p=num($('x-pro').value)||0;if(!n||!(k>0)){$(!n?'x-name':'x-kcal').focus();return 'norender';}
     const f=S.food[today()]||(S.food[today()]={ticks:{},extra:[]});f.extra.push({n,k:Math.round(k),p:Math.round(p)});},
   delExtra(_,v){S.food[today()].extra.splice(+v,1);},
-  addWeight(){const kg=Math.round(+$('w-kg').value*10)/10;if(!(kg>=35&&kg<=250)){$('w-kg').focus();return 'norender';}
+  addWeight(){const kg=Math.round((num($('w-kg').value)||0)*10)/10;if(!(kg>=35&&kg<=250)){$('w-kg').focus();return 'norender';}
     const l=S.weights[S.weights.length-1];if(l&&l.date===today())l.kg=kg;else S.weights.push({date:today(),kg});},
   photoTag(_,v){ui.photoTag=v;},
   pick(_,v){const id=+v,i=ui.pick.indexOf(id);if(i>=0)ui.pick.splice(i,1);else{ui.pick.push(id);if(ui.pick.length>2)ui.pick.shift();}drawPhotos();return 'norender';},
@@ -705,18 +744,24 @@ const A={
 function its_last(a,b,ei){const its=a.day.items.map((x,i)=>i).filter(i=>a.day.items[i].block===b.id);return its[its.length-1]===ei;}
 document.addEventListener('click',e=>{
   const b=e.target.closest('[data-a]');if(!b||b.disabled)return;
-  const [name,key]=b.dataset.a.split(':');if(!A[name])return;e.preventDefault();
+  const [name,key]=b.dataset.a.split(':');if(!A[name])return;e.preventDefault();keepAll();
   if(!['reset','cancelSession','delScan'].includes(name))ui.arm=null;
   const r=A[name](key,b.dataset.v);save();if(r!=='norender')render();
 });
-document.addEventListener('input',e=>{
-  const el=e.target;
-  if(el.dataset.f){S.draft[el.dataset.f]=el.value;save();const n=$('nextBtn');if(n)n.disabled=!stepOK();}
-  if(el.dataset.s&&S.active){const [ei,si,k]=el.dataset.s.split(':');S.active.ex[ei].sets[si][k]=el.value;save();}
-  if(el.dataset.sf){S.scanDraft=S.scanDraft||{};const [g,s]=el.dataset.sf.split('.');if(s){S.scanDraft[g]=S.scanDraft[g]||{};S.scanDraft[g][s]=el.value;}else S.scanDraft[g]=el.value;save();}
-});
+// Typed numbers: South African keyboards and InBody sheets use a decimal comma, so 45,9 is stored as 45.9.
+const fieldVal=el=>el.inputMode==='decimal'||el.inputMode==='numeric'?el.value.replace(/\s/g,'').replace(/,/g,'.'):el.value;
+function keepField(el){if(!el||!el.dataset)return false;const v=fieldVal(el);
+  if(el.dataset.f){S.draft[el.dataset.f]=v;return true;}
+  if(el.dataset.s&&S.active){const [ei,si,k]=el.dataset.s.split(':');const st=S.active.ex[ei]&&S.active.ex[ei].sets[si];if(st)st[k]=v;return true;}
+  if(el.dataset.sf){S.scanDraft=S.scanDraft||{};const [g,s]=el.dataset.sf.split('.');if(s){S.scanDraft[g]=S.scanDraft[g]||{};S.scanDraft[g][s]=v;}else S.scanDraft[g]=v;return true;}
+  return false;}
+// Before any button acts, copy every box on screen into state, so nothing typed can be lost by a redraw.
+const keepAll=()=>document.querySelectorAll('input[data-f],input[data-s],input[data-sf]').forEach(keepField);
+document.addEventListener('input',e=>{const el=e.target;if(keepField(el)){save();if(el.dataset.f){const n=$('nextBtn');if(n)n.disabled=!stepOK();}}});
+// Open/closed state of the 'More from the sheet' panels survives redraws
+document.addEventListener('toggle',e=>{const d=e.target;if(d&&d.dataset&&d.dataset.more&&ui.sheet)ui.sheet['open'+d.dataset.more]=d.open;},true);
 document.addEventListener('change',e=>{if(e.target.id==='photoIn'&&e.target.files[0]){photoNote='';addPhoto(e.target.files[0]);}
-  if(e.target.id==='scanFile'&&e.target.files[0])readScanFile(e.target.files[0]);
+  if((e.target.id==='scanFile'||e.target.id==='scanCam')&&e.target.files[0]){const f=e.target.files[0];e.target.value='';readScanFile(f);}
   if(e.target.id==='restoreFile'&&e.target.files[0])e.target.files[0].text().then(restoreFrom);});
 // Standalone site only (not inside claude.ai): install as an app, work offline, ask the browser to keep the data.
 if(TOP&&/^https?:$/.test(location.protocol)){

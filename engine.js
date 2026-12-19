@@ -333,6 +333,84 @@ function checkScan(s){
   if(s.seg){const v=Object.values(s.seg).filter(x=>x!=null);if(v.some(x=>x<40||x>250))warnings.push('Segmental lean values should be the % figures (usually 80 to 160).');}
   return {errors,warnings};
 }
+// ---- Reading an InBody result sheet from text: the words a phone reads off a photo, or the text inside a PDF ----
+// Photos often lose the small decimal comma (45,9 becomes 459) or misread a bracket as a 1, so every number is fitted
+// to the decimals InBody prints, range-checked, then checked against the sheet's own sums (water + protein + minerals + fat = weight).
+const SHEET_DEC={weight:1,smm:1,bfm:1,pbf:1,tbw:1,protein:1,minerals:2,ffm:1,bmi:1,bmr:0,vfl:0,whr:2,score:0,targetWeight:1,fatControl:1,muscleControl:1};
+const SHEET_LABELS=[ // longer labels first, so 'Target Weight' is never read as 'Weight'
+ ['targetWeight',/target\s*w\w{0,2}[gq]\w?t/i],['_wc',/w\w{0,3}[gq]?h?t\s*c[o0]\w{0,2}r\w?[o0]?l/i],
+ ['fatControl',/fat\s*c[o0]\w{0,2}r\w?[o0]?l/i],['muscleControl',/muscle\s*c[o0]\w{0,2}r\w?[o0]?l/i],
+ ['tbw',/total\s*body\s*wat\w*/i],['ffm',/fat\s*free\s*mass/i],['bfm',/b\w{1,3}\s*fat\s*mass/i],
+ ['smm',/skeletal\s*muscle\s*mass|\bsmm\b/i],['pbf',/percent\s*body\s*fat|\bpbf\b/i],
+ ['_bmc',/bone\s*mineral\w*\s*content|mineral\s*content/i],['minerals',/minera\w*/i],['protein',/prot[e\w]*/i],
+ ['bmr',/basal\s*meta\w*\s*rate|\bbmr\b/i],['whr',/waist[\s-]*hip\s*ratio|hip\s*ratio/i],
+ ['vfl',/visceral\s*fat\s*level|visceral/i],['bmi',/\bbmi\b|body\s*mass\s*index/i],['weight',/\bw[eé]\w?[gq]h?t\b|\bweight\b/i]];
+const SHEET_SCALE={weight:[55,70,85,100,115,130,145,160,175,190,205],smm:[70,80,90,100,110,120,130,140,150,160,170],bfm:[40,60,80,100,160,220,280,340,400,460,520],
+ bmi:[10,15,18.5,21,25,30,35,40,45,50,55],pbf:[0,5,8,10,13,15,18,20,23,25,28,30,33,35,38,40,43,45,48,50,53,55,58]}; // the printed chart axes, never a reading
+const fieldRange=k=>{const f=SCAN_FIELDS.find(x=>x.k===k);return f?[f.min,f.max]:[-1e9,1e9];};
+function sheetTokens(str){const out=[],re=/([+\-–]\s?)?(\d+)(?:[.,](\d+))?/g;let m;while((m=re.exec(str)))out.push({neg:!!m[1]&&m[1].trim()!=='+',int:m[2],frac:m[3]==null?null:m[3]});return out;}
+function tokenValues(k,t){ // the value a token stands for, best guess first
+  const d=SHEET_DEC[k]==null?1:SHEET_DEC[k],[lo,hi]=fieldRange(k),sg=t.neg?-1:1,out=[];
+  const add=v=>{v=Math.round(v*100)/100;if(v>=lo&&v<=hi&&!out.includes(v))out.push(v);};
+  if(t.frac!=null)add(sg*+(t.int+'.'+t.frac));
+  else{add(sg*(+t.int)/10**d);for(let cut=1;cut<=2&&t.int.length-cut>=Math.max(1,d);cut++)add(sg*(+t.int.slice(0,-cut))/10**d);}
+  return out;}
+function parseInBodyText(text){
+  const lines=String(text||'').split(/\r?\n/).map(l=>l.replace(/\s+/g,' ').trim()).filter(Boolean),all=lines.join('\n'),cand={};
+  const push=(k,toks,rank)=>{toks.forEach((t,i)=>tokenValues(k,t).forEach((v,j)=>(cand[k]=cand[k]||[]).push({v,r:rank+i*2+j*3})));};
+  const hist=lines.findIndex(l=>/composition\s*hist|\bhistory\b/i.test(l)); // past scans: only a fallback, and the newest is printed last
+  lines.forEach((ln,li)=>{const hits=[],old=hist>=0&&li>hist;
+    SHEET_LABELS.forEach(([k,re])=>{const g=new RegExp(re.source,'gi');let m;while((m=g.exec(ln))){const a=m.index,b=a+m[0].length;if(m[0]&&!hits.some(h=>a<h.b&&b>h.a))hits.push({k,a,b});if(!m[0].length)g.lastIndex++;}});
+    hits.sort((x,y)=>x.a-y.a);
+    hits.forEach((h,i)=>{if(h.k[0]==='_')return;const seg=ln.slice(h.b,i+1<hits.length?hits[i+1].a:ln.length);let toks=sheetTokens(seg);
+      if(old){push(h.k,toks.reverse().slice(0,1),20);if(!toks.length&&lines[li+1])push(h.k,sheetTokens(lines[li+1]).reverse().slice(0,1),22);return;}
+      const chart=toks.length>=5,sc=SHEET_SCALE[h.k]||[],onScale=t=>{const v=t.frac!=null?+(t.int+'.'+t.frac):+t.int;return sc.includes(v)||(t.frac==null&&sc.includes(v/10));},keep=a=>a.filter(t=>!onScale(t));
+      if(chart){const rest=keep(toks);push(h.k,rest.filter(t=>t.frac!=null),4);if(lines[li+1])push(h.k,keep(sheetTokens(lines[li+1])).filter(t=>t.frac!=null).slice(0,2),6);push(h.k,rest.filter(t=>t.frac==null),9);}
+      else if(toks.length)push(h.k,toks,0);
+      else if(lines[li+1])push(h.k,sheetTokens(lines[li+1]).slice(0,2),10);});});
+  const first=k=>cand[k]&&cand[k].length?cand[k].slice().sort((a,b)=>a.r-b.r)[0].v:null,o={};
+  // Header: height, age, sex and the scan date
+  let m=all.match(/\b(\d{3})\s*cm\W{0,6}(\d{1,2})\b/i);if(m){if(m[1]>=120&&m[1]<=230)o.height=+m[1];if(m[2]>=10&&m[2]<=99)o.age=+m[2];}
+  if(!o.height&&(m=all.match(/\b(\d{3})\s*cm\b/i))&&m[1]>=120&&m[1]<=230)o.height=+m[1];
+  if(!o.age&&(m=all.match(/\bage\b\D{0,12}(\d{2})\b/i))&&m[1]>=10)o.age=+m[1];
+  if(/\bfemale\b/i.test(all))o.sex='female';else if(/\bmale\b/i.test(all))o.sex='male';
+  const pad=n=>String(n).padStart(2,'0'),okDate=(y,mo,d)=>mo>=1&&mo<=12&&d>=1&&d<=31?`${y}-${pad(mo)}-${pad(d)}`:null;
+  if((m=all.match(/\b(\d{1,2})[.\/-](\d{1,2})[.\/-](20\d\d)\b/)))o.date=okDate(m[3],+m[2],+m[1]);
+  else if((m=all.match(/\b(20\d\d)[.\/-](\d{1,2})[.\/-](\d{1,2})\b/)))o.date=okDate(m[1],+m[2],+m[3]);
+  if(!o.date)delete o.date;
+  if((m=all.match(/\b(\d{2,3})\s*\/\s*100\b/))&&m[1]>=20&&m[1]<=100)o.score=+m[1];
+  // Weight first, then the five numbers that must add up, then the rest
+  o.weight=first('weight');
+  const grp=['tbw','protein','minerals','bfm','ffm'],opts=grp.map(k=>(cand[k]||[]).slice().sort((a,b)=>a.r-b.r).filter((c,i,a)=>a.findIndex(x=>x.v===c.v)===i).slice(0,5).concat([{v:null,r:6}]));
+  const near=(a,b,t)=>Math.abs(a-b)<=t;let best=null;
+  const walk=(i,pick,cost)=>{if(i===grp.length){const [tbw,pro,min,bfm,ffm]=pick,W=o.weight;let sc=-cost;
+      const id=(vals,ok)=>{if(vals.every(x=>x!=null))sc+=ok()?12:-12;};
+      if(W!=null){id([tbw,pro,min,bfm],()=>near(tbw+pro+min+bfm,W,.35));id([bfm,ffm],()=>near(W-bfm-ffm,0,.25));if(bfm!=null&&bfm>=W)sc-=50;}
+      id([tbw,pro,min,ffm],()=>near(tbw+pro+min,ffm,.35));
+      if(!best||sc>best.sc)best={sc,pick:pick.slice()};return;}
+    opts[i].forEach(c=>{pick[i]=c.v;walk(i+1,pick,cost+(c.v==null?4:c.r));});};
+  walk(0,[],0);grp.forEach((k,i)=>{if(best.pick[i]!=null)o[k]=best.pick[i];});
+  const fit=(k,want,tol)=>{const c=(cand[k]||[]).slice().sort((a,b)=>a.r-b.r);if(want==null)return c.length?c[0].v:null;const hit=c.find(x=>near(x.v,want,tol));return hit?hit.v:null;};
+  const pb=fit('pbf',o.bfm!=null&&o.weight?o.bfm/o.weight*100:null,.35);if(pb!=null)o.pbf=pb;
+  const bm=fit('bmi',o.height&&o.weight?o.weight/((o.height/100)**2):null,.35);if(bm!=null)o.bmi=bm;
+  const sm=(cand.smm||[]).slice().sort((a,b)=>a.r-b.r).find(c=>!o.weight||(c.v>o.weight*.15&&c.v<o.weight*.7&&(o.ffm==null||c.v<o.ffm)));if(sm)o.smm=sm.v;
+  ['vfl','whr','targetWeight','fatControl','muscleControl'].forEach(k=>{const v=first(k);if(v!=null)o[k]=v;});
+  let bmr=first('bmr');if(bmr==null&&(m=all.match(/\b(\d{4})\b[^()\n]{0,10}\(\s*(\d{3,4})\s*[-~–]\s*(\d{3,4})\s*\)/)))bmr=+m[1];if(bmr!=null&&bmr>=700&&bmr<=4000)o.bmr=bmr;
+  if(!o.score)delete o.score;Object.keys(o).forEach(k=>{if(o[k]==null)delete o[k];});
+  // Segmental analysis: rows of kg figures (4, 2, 4) and % figures (4, 2, 4); left side printed on the left
+  const si=lines.findIndex(l=>/segmental/i.test(l));
+  if(si>=0){const kg=[],pc=[],R={la:[.2,12],ra:[.2,12],tr:[4,60],ll:[.8,25],rl:[.8,25]},RF={la:[0,15],ra:[0,15],tr:[0,80],ll:[0,30],rl:[0,30]};
+    lines.slice(si,si+40).forEach(l=>{const k=[...l.matchAll(/(\d+(?:[.,]\d+)?)\s?(?:kg|k9|kq|g)\b/gi)].map(x=>x[1]),p=[...l.matchAll(/(\d+(?:[.,]\d+)?)\s?%/g)].map(x=>x[1]);
+      if(k.length>=2&&k.length>=p.length)kg.push(k);else if(p.length>=2)pc.push(p);});
+    const kgv=(raw,[lo,hi])=>{if(/[.,]/.test(raw)){const v=+raw.replace(',','.');return v>=lo&&v<=hi?v:null;}for(const d of raw.length>=3?[100,10]:[10]){const v=+raw/d;if(v>=lo&&v<=hi)return v;}return null;};
+    const pcv=(raw,lo,hi)=>{const v=/[.,]/.test(raw)?+raw.replace(',','.'):+raw/10;return v>=lo&&v<=hi?v:null;};
+    const rows=[['la','ra'],['tr'],['ll','rl']],seg={},segKg={},segFat={},segFatKg={};
+    rows.forEach((ks,ri)=>{const a=kg[ri],b=pc[ri];
+      if(a&&a.length===ks.length*2)ks.forEach((k,j)=>{segKg[k]=kgv(a[j],R[k]);segFatKg[k]=kgv(a[j+ks.length],RF[k]);});
+      if(b&&b.length===ks.length*2)ks.forEach((k,j)=>{seg[k]=pcv(b[j],40,250);segFat[k]=pcv(b[j+ks.length],1,600);});});
+    [['seg',seg],['segKg',segKg],['segFat',segFat],['segFatKg',segFatKg]].forEach(([g,v])=>{if(SEGS.every(([k])=>v[k]!=null))o[g]=v;});}
+  return o;
+}
 function analyseScan(raw,p){
   const s=normalizeScan(raw), sex=s.sex||p.sex||'male', ht=s.height||p.height, h=ht/100;
   const [lo,hi]=PBF_RANGE[sex], low=PBF_LOW[sex];
